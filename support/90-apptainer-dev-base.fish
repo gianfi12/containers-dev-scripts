@@ -112,6 +112,10 @@ if test -n "$APPTAINER_DEV_MOUNT"
             set -gx PATH "$XDG_DATA_HOME/nvim/mason/bin" $PATH
         end
     end
-    source /usr/share/Modules/init/fish
+    set -l modules_init /usr/share/Modules/init/fish
+    if not test -r "$modules_init"
+        set modules_init /usr/share/modules/init/fish
+    end
+    source "$modules_init"
     source "$SPACK_ROOT/share/spack/setup-env.fish"
 end

@@ -154,6 +154,15 @@ starship init fish | source
 FISHCONFIG
 fi
 
+LAZYGIT_CONFIG="$CONTAINER_HOME/.config/lazygit/config.yml"
+if [[ ! -e "$LAZYGIT_CONFIG" ]]; then
+  mkdir -p "$(dirname "$LAZYGIT_CONFIG")"
+  cat > "$LAZYGIT_CONFIG" <<'YAML'
+git:
+  autoFetch: false
+YAML
+fi
+
 if [[ ! -e "$CONTAINER_HOME/.tmux.conf" ]]; then
   ln -s .tmux/.tmux.conf "$CONTAINER_HOME/.tmux.conf"
 fi

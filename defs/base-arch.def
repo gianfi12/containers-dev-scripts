@@ -1,0 +1,163 @@
+Bootstrap: docker
+From: archlinux:latest
+
+%labels
+    Author gaccordi
+    Purpose Portable Arch Linux development image with /opt/spack and mounted state
+
+%help
+    Portable Arch Linux Apptainer development image.
+
+    Build:
+      ./bin/base-build.sh --def defs/base-arch.def --image images/base-arch.sif
+
+    Run:
+      ./bin/base-enter.sh --image images/base-arch.sif --mount-state "$PWD/mounts/arch"
+
+    The image uses the current Arch Linux rolling release at build time. It keeps
+    the same shell, editor, CLI, Spack, D-Bus, keyring, and persistent-state
+    behavior as defs/base.def. The Arch package database does not provide timg,
+    so that utility is built from its upstream source during image creation.
+
+%files
+    support/90-apptainer-dev-base.sh /etc/profile.d/90-apptainer-dev-base.sh
+    support/dev-bootstrap-spack-state /usr/local/bin/dev-bootstrap-spack-state
+    support/dev-shell /usr/local/bin/dev-shell
+    support/dev-private-session /usr/local/bin/dev-private-session
+    support/dev-instance-start /usr/local/bin/dev-instance-start
+    support/dev-keyring-unlock /usr/local/bin/keyring-unlock
+    support/90-apptainer-dev-base.fish /etc/fish/conf.d/90-apptainer-dev-base.fish
+
+%environment
+    export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/opt/spack/bin
+    export EDITOR=nvim
+
+%post
+    set -euo pipefail
+
+    pacman -Syu --noconfirm --needed \
+        base-devel \
+        git automake ncurses wget \
+        python python-pygments python-pip \
+        zsh fish fastfetch eza tmux vim \
+        nodejs npm kitty kitty-terminfo \
+        poppler chafa imagemagick \
+        dbus gnome-keyring libsecret bubblewrap curl \
+        ripgrep fd fzf go jq tree-sitter-cli luarocks \
+        wl-clipboard xclip xsel btop nvtop \
+        cmake gdb clang openmp gcc-fortran rust shfmt patch valgrind \
+        diffutils findutils file tar gzip bzip2 xz lbzip2 unzip \
+        environment-modules \
+        graphicsmagick libjpeg-turbo libexif ffmpeg libdeflate librsvg cairo libsixel poppler-glib pkgconf
+
+    mkdir -p /opt /workspace
+
+    ARCH="$(uname -m)"
+    case "$ARCH" in
+        x86_64)
+            NVIM_ARCH="x86_64"
+            LAZYGIT_ARCH="x86_64"
+            YAZI_ARCH="x86_64-unknown-linux-gnu"
+            ;;
+        aarch64|arm64)
+            NVIM_ARCH="arm64"
+            LAZYGIT_ARCH="arm64"
+            YAZI_ARCH="aarch64-unknown-linux-gnu"
+            ;;
+        *)
+            echo "Unsupported architecture: $ARCH" >&2
+            exit 1
+            ;;
+    esac
+
+    NVIM_VERSION="0.12.5"
+    curl -fsSL -o /tmp/nvim.tar.gz \
+        "https://github.com/neovim/neovim/releases/download/v${NVIM_VERSION}/nvim-linux-${NVIM_ARCH}.tar.gz"
+    tar -C /opt -xzf /tmp/nvim.tar.gz
+    ln -sf "/opt/nvim-linux-${NVIM_ARCH}/bin/nvim" /usr/local/bin/nvim
+    ln -sf "/opt/nvim-linux-${NVIM_ARCH}/bin/nvim" /usr/local/bin/neovim
+    rm -f /tmp/nvim.tar.gz
+
+    LAZYGIT_VERSION="0.61.1"
+    curl -fsSL -o /tmp/lazygit.tar.gz \
+        "https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION}_linux_${LAZYGIT_ARCH}.tar.gz"
+    tar -C /usr/local/bin -xzf /tmp/lazygit.tar.gz lazygit
+    chmod 0755 /usr/local/bin/lazygit
+    rm -f /tmp/lazygit.tar.gz
+
+    curl -fsSL -o /tmp/yazi.zip \
+        "https://github.com/sxyazi/yazi/releases/latest/download/yazi-${YAZI_ARCH}.zip"
+    unzip -q -j /tmp/yazi.zip "*/yazi" "*/ya" -d /usr/local/bin
+    chmod 0755 /usr/local/bin/yazi /usr/local/bin/ya
+    rm -f /tmp/yazi.zip
+
+    curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
+    chmod 0755 /usr/local/bin/agy
+
+    npm install -g \
+        --allow-scripts=@anthropic-ai/claude-code,@github/keytar,node-pty \
+        @openai/codex \
+        @github/copilot \
+        @continuedev/cli \
+        @google/gemini-cli \
+        @anthropic-ai/claude-code
+    npm cache clean --force || true
+
+    python3 -m pip install --break-system-packages --no-cache-dir --prefix /usr/local \
+        pynvim black ruff
+
+    git clone --depth 1 https://github.com/hzeller/timg.git /tmp/timg
+    cmake -S /tmp/timg -B /tmp/timg/build \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DWITH_OPENSLIDE_SUPPORT=Off \
+        -DWITH_VIDEO_DEVICE=Off
+    cmake --build /tmp/timg/build --parallel
+    cmake --install /tmp/timg/build
+    rm -rf /tmp/timg
+
+    SPACK_IMAGE_REF="develop"
+    git clone --depth 1 --branch "${SPACK_IMAGE_REF}" https://github.com/spack/spack.git /opt/spack
+    chmod -R a+rX /opt/spack
+
+    chmod 0644 /etc/profile.d/90-apptainer-dev-base.sh
+    chmod 0755 \
+        /usr/local/bin/dev-bootstrap-spack-state \
+        /usr/local/bin/dev-shell \
+        /usr/local/bin/dev-private-session \
+        /usr/local/bin/dev-instance-start \
+        /usr/local/bin/keyring-unlock
+
+%runscript
+    exec /usr/local/bin/dev-shell "$@"
+
+%startscript
+    exec /usr/local/bin/dev-instance-start "$@"
+
+%test
+    set -e
+    command -v zsh >/dev/null
+    command -v tmux >/dev/null
+    command -v vim >/dev/null
+    command -v nvim >/dev/null
+    command -v node >/dev/null
+    command -v npm >/dev/null
+    command -v lazygit >/dev/null
+    command -v codex >/dev/null
+    command -v copilot >/dev/null
+    command -v cn >/dev/null
+    command -v gemini >/dev/null
+    command -v claude >/dev/null
+    command -v yazi >/dev/null
+    command -v ya >/dev/null
+    command -v kitten >/dev/null
+    command -v chafa >/dev/null
+    command -v timg >/dev/null
+    command -v pdftoppm >/dev/null
+    command -v dbus-daemon >/dev/null
+    command -v gnome-keyring-daemon >/dev/null
+    command -v agy >/dev/null
+    command -v btop >/dev/null
+    command -v nvtop >/dev/null
+    command -v modulecmd >/dev/null
+    command -v dev-bootstrap-spack-state >/dev/null
+    test -f /opt/spack/share/spack/setup-env.sh

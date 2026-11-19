@@ -139,7 +139,7 @@ append_state_args() {
   init_mount_state_layout "$STATE_DIR"
   local container_home
   container_home="$(container_home_path "$STATE_DIR")"
-  if [[ ! -f "$container_home/.config/nvim/init.lua" ]]; then
+  if [[ ! -f "$container_home/.config/nvim/init.lua" || ! -f "$container_home/.config/lazygit/config.yml" ]]; then
     bash "$ROOT_DIR/bin/base-state-init.sh" "$STATE_DIR" --quiet
   fi
   apptainer_args+=(--bind "$STATE_DIR:$DEV_MOUNT_TARGET")

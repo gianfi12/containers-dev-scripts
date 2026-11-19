@@ -96,6 +96,14 @@ spack_unchain() {
 }
 
 if [ -n "$APPTAINER_DEV_MOUNT" ]; then
+    modules_init_dir=""
+    for candidate in /usr/share/Modules/init /usr/share/modules/init; do
+        if [ -d "$candidate" ]; then
+            modules_init_dir="$candidate"
+            break
+        fi
+    done
+
     if [ -n "${ZSH_VERSION:-}" ]; then
         emulate zsh
         autoload -Uz compinit
@@ -105,11 +113,11 @@ if [ -n "$APPTAINER_DEV_MOUNT" ]; then
     fi
     . "$SPACK_ROOT/share/spack/setup-env.sh"
     if [ -n "${BASH_VERSION:-}" ]; then
-        . /usr/share/Modules/init/bash
+        . "${modules_init_dir}/bash"
     elif [ -n "${ZSH_VERSION:-}" ]; then
-        . /usr/share/Modules/init/zsh
+        . "${modules_init_dir}/zsh"
     else
-        . /usr/share/Modules/init/sh
+        . "${modules_init_dir}/sh"
     fi
 fi
 

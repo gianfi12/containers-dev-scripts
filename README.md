@@ -342,4 +342,18 @@ Use a different output path:
 ./bin/base-enter.sh --image "$PWD/images/base-next.sif" --mount-state "$PWD/mounts/fedora"
 ```
 
+Build and use the Arch Linux rolling image:
+
+```bash
+./bin/base-build.sh --def defs/base-arch.def --image "$PWD/images/base-arch.sif"
+apptainer test "$PWD/images/base-arch.sif"
+./bin/base-enter.sh --image "$PWD/images/base-arch.sif" --mount-state "$PWD/mounts/arch"
+```
+
+Use a separate `mounts/arch` state root instead of sharing the Fedora Spack
+store or Python virtual environments: Arch and Fedora have different system
+libraries and package ABIs. Shell, editor, CLI, D-Bus/keyring, modules, and
+Spack workflows are configured the same way in both images. Arch's repositories
+do not package `timg`, so the Arch definition builds it from upstream source.
+
 You can rebuild or swap the SIF without deleting `mounts/fedora`. The image owns `/opt/spack`; the mount owns installed packages, environments, modulefiles, cache, venvs, and user data.
