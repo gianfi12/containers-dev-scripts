@@ -12,7 +12,6 @@ end
 
 if command -q fzf
     fzf --fish | source
-    set -gx FZF_TMUX 1
 end
 
 function module_chain

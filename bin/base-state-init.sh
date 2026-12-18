@@ -114,7 +114,6 @@ plugins=(git)
 eval "$(starship init bash)"
 
 # fzf bindings: Ctrl-R history, Ctrl-T files, Alt-C directories.
-export FZF_TMUX=1
 [[ -r /usr/share/fzf/shell/key-bindings.bash ]] && source /usr/share/fzf/shell/key-bindings.bash
 [[ -r /usr/share/bash-completion/completions/fzf ]] && source /usr/share/bash-completion/completions/fzf
 BASHRC
@@ -136,7 +135,6 @@ plugins=(git)
 eval "$(starship init zsh)"
 
 # fzf bindings: Ctrl-R history, Ctrl-T files, Alt-C directories.
-export FZF_TMUX=1
 [[ -r /usr/share/fzf/shell/key-bindings.zsh ]] && source /usr/share/fzf/shell/key-bindings.zsh
 ZSHRC
 fi
