@@ -24,7 +24,6 @@ PROFILE_BIND_TARGET="/etc/profile.d/90-apptainer-dev-base.sh"
 STATE_DIR=""
 NO_SSH_AGENT=1
 NO_GRAPHICS=1
-MINIMAL_STATE=0
 INSTANCE_NAME=""
 
 usage() {
@@ -35,7 +34,6 @@ Usage:
 Options:
   --image PATH          Use a different base SIF image.
   --mount-state DIR    Optional persistent home and Spack state root.
-  --minimal-state      Create only state directories; skip host-side downloads and setup.
   --ssh-agent          Forward the host SSH_AUTH_SOCK (disabled by default).
   --graphics           Forward Wayland/X11 sockets and display variables (disabled by default).
   --no-ssh-agent       Keep SSH agent forwarding disabled.
@@ -99,10 +97,6 @@ while [[ $# -gt 0 ]]; do
     ;;
   --no-graphics)
     NO_GRAPHICS=1
-    shift
-    ;;
-  --minimal-state)
-    MINIMAL_STATE=1
     shift
     ;;
   --instance)
@@ -195,7 +189,7 @@ CONTAINER_XDG_RUNTIME_DIR="/tmp/apptainer-dev-runtime"
 apptainer_args+=(--scratch "$CONTAINER_XDG_RUNTIME_DIR")
 apptainer_args+=(--env "APPTAINER_DEV_RUNTIME_DIR=$CONTAINER_XDG_RUNTIME_DIR")
 
-NO_STATE_INIT="$MINIMAL_STATE"
+strip_host_container_env_overrides
 append_common_runtime_args
 
 if [[ ${#container_cmd[@]} -gt 0 ]]; then

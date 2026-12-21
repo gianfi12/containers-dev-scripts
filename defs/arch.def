@@ -73,6 +73,11 @@ From: archlinux:latest
     NVIM_VERSION="0.12.5"
     curl -fsSL -o /tmp/nvim.tar.gz \
         "https://github.com/neovim/neovim/releases/download/v${NVIM_VERSION}/nvim-linux-${NVIM_ARCH}.tar.gz"
+    case "$NVIM_ARCH" in
+        x86_64) NVIM_SHA256="bce0f56eda1f1b1db6eee8f4133d7a38813ea07933837dd1777411ca384c6875" ;;
+        arm64) NVIM_SHA256="1aa5ca085249580ae0f91eb14f27ec0919773ff2d99a163d03f3d6c21ac29725" ;;
+    esac
+    echo "$NVIM_SHA256  /tmp/nvim.tar.gz" | sha256sum -c -
     tar -C /opt -xzf /tmp/nvim.tar.gz
     ln -sf "/opt/nvim-linux-${NVIM_ARCH}/bin/nvim" /usr/local/bin/nvim
     ln -sf "/opt/nvim-linux-${NVIM_ARCH}/bin/nvim" /usr/local/bin/neovim
@@ -81,32 +86,83 @@ From: archlinux:latest
     LAZYGIT_VERSION="0.61.1"
     curl -fsSL -o /tmp/lazygit.tar.gz \
         "https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION}_linux_${LAZYGIT_ARCH}.tar.gz"
+    case "$LAZYGIT_ARCH" in
+        x86_64) LAZYGIT_SHA256="1b91e660700f2332696726b635202576b543e2bc49b639830dccd26bc5160d5d" ;;
+        arm64) LAZYGIT_SHA256="20b1abb2bee5dfd46173b9047353eb678bc51a23839e821958d0b1863ab1655e" ;;
+    esac
+    echo "$LAZYGIT_SHA256  /tmp/lazygit.tar.gz" | sha256sum -c -
     tar -C /usr/local/bin -xzf /tmp/lazygit.tar.gz lazygit
     chmod 0755 /usr/local/bin/lazygit
     rm -f /tmp/lazygit.tar.gz
 
+    YAZI_VERSION="26.9.1"
     curl -fsSL -o /tmp/yazi.zip \
-        "https://github.com/sxyazi/yazi/releases/latest/download/yazi-${YAZI_ARCH}.zip"
+        "https://github.com/sxyazi/yazi/releases/download/v${YAZI_VERSION}/yazi-${YAZI_ARCH}.zip"
+    case "$YAZI_ARCH" in
+        x86_64-unknown-linux-gnu) YAZI_SHA256="a02fe91d3304294048c681f010f1100856872a4e98ecf6927328e888d40a6ad2" ;;
+        aarch64-unknown-linux-gnu) YAZI_SHA256="02807f08d6b589b65b7516a4e259d83f5995d7a23bb12b3a155141385b370b3a" ;;
+    esac
+    echo "$YAZI_SHA256  /tmp/yazi.zip" | sha256sum -c -
     unzip -q -j /tmp/yazi.zip "*/yazi" "*/ya" -d /usr/local/bin
     chmod 0755 /usr/local/bin/yazi /usr/local/bin/ya
     rm -f /tmp/yazi.zip
 
-    curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
+    STARSHIP_VERSION="1.28.1"
+    case "$ARCH" in
+        x86_64)
+            STARSHIP_ASSET="starship-x86_64-unknown-linux-gnu.tar.gz"
+            STARSHIP_SHA256="8bff47a7f67f38cd540eb2de91e7a9664b23653de6721484e248e86aa948a0b0"
+            ;;
+        aarch64|arm64)
+            STARSHIP_ASSET="starship-aarch64-unknown-linux-musl.tar.gz"
+            STARSHIP_SHA256="d75976c3c9dc52da148657e7615ac04f7aa93ae0c87e5c67cd938e252812bdb4"
+            ;;
+    esac
+    curl -fsSL -o /tmp/starship.tar.gz \
+        "https://github.com/starship/starship/releases/download/v${STARSHIP_VERSION}/${STARSHIP_ASSET}"
+    echo "$STARSHIP_SHA256  /tmp/starship.tar.gz" | sha256sum -c -
+    tar -C /usr/local/bin -xzf /tmp/starship.tar.gz starship
+    chmod 0755 /usr/local/bin/starship
+    rm -f /tmp/starship.tar.gz
+
+    AGY_VERSION="1.6.1-5833254750781440"
+    case "$ARCH" in
+        x86_64)
+            AGY_PLATFORM="linux-x64"
+            AGY_ARCHIVE="cli_linux_x64.tar.gz"
+            AGY_SHA512="30b9f46b8d3574f6b264ea4599d98ef026e32b46e0bcb1605221d8e2796968adf7ab5e5fafefde73719bca5fc3cc481fdc2716061d0463c76961533e3ebcf2c0"
+            ;;
+        aarch64|arm64)
+            AGY_PLATFORM="linux-arm"
+            AGY_ARCHIVE="cli_linux_arm64.tar.gz"
+            AGY_SHA512="285b61051acd1d6ff45caf837e7ec8c967fd19ebaae3f9f497f1e1518d90c7eed0cff59a5d210d59f52488655868e405f4fef4cd3d9c9908cd7288edf75cd474"
+            ;;
+    esac
+    curl -fsSL -o /tmp/agy.tar.gz \
+        "https://storage.googleapis.com/antigravity-public/antigravity-cli/${AGY_VERSION}/${AGY_PLATFORM}/${AGY_ARCHIVE}"
+    echo "$AGY_SHA512  /tmp/agy.tar.gz" | sha512sum -c -
+    tar -C /usr/local/bin -xzf /tmp/agy.tar.gz antigravity
+    mv /usr/local/bin/antigravity /usr/local/bin/agy
     chmod 0755 /usr/local/bin/agy
+    rm -f /tmp/agy.tar.gz
 
     npm install -g \
         --allow-scripts=@anthropic-ai/claude-code,@github/keytar,node-pty \
-        @openai/codex \
-        @github/copilot \
-        @continuedev/cli \
-        @google/gemini-cli \
-        @anthropic-ai/claude-code
+        @openai/codex@0.179.0 \
+        @github/copilot@1.0.129 \
+        @continuedev/cli@1.5.47 \
+        @google/gemini-cli@0.74.1 \
+        @anthropic-ai/claude-code@2.1.353
     npm cache clean --force || true
 
     python3 -m pip install --break-system-packages --no-cache-dir --prefix /usr/local \
-        pynvim black ruff
+        pynvim==0.6.0 black==26.12.0 ruff==0.17.8
 
-    git clone --depth 1 https://github.com/hzeller/timg.git /tmp/timg
+    rm -rf /tmp/timg
+    git init -q /tmp/timg
+    git -C /tmp/timg remote add origin https://github.com/hzeller/timg.git
+    git -C /tmp/timg fetch -q --depth 1 origin a40148448f2bb95c97cf8515bff4d857a8e481b6
+    git -C /tmp/timg checkout -q --detach FETCH_HEAD
     cmake -S /tmp/timg -B /tmp/timg/build \
         -DCMAKE_BUILD_TYPE=Release \
         -DWITH_OPENSLIDE_SUPPORT=Off \
@@ -115,8 +171,11 @@ From: archlinux:latest
     cmake --install /tmp/timg/build
     rm -rf /tmp/timg
 
-    SPACK_IMAGE_REF="develop"
-    git clone --depth 1 --branch "${SPACK_IMAGE_REF}" https://github.com/spack/spack.git /opt/spack
+    SPACK_IMAGE_REF="a94a38fc9a0cd37f67a2799a09717ef95238dcf2"
+    git init -q /opt/spack
+    git -C /opt/spack remote add origin https://github.com/spack/spack.git
+    git -C /opt/spack fetch -q --depth 1 origin "$SPACK_IMAGE_REF"
+    git -C /opt/spack checkout -q --detach FETCH_HEAD
     chmod -R a+rX /opt/spack
 
     chmod 0644 /etc/profile.d/90-apptainer-dev-base.sh

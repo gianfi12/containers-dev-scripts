@@ -9,7 +9,6 @@ DEV_MOUNT_TARGET="${DEV_MOUNT_TARGET:-/mnt/dev}"
 STATE_DIR=""
 NO_SSH_AGENT=1
 NO_GRAPHICS=1
-MINIMAL_STATE=0
 INSTANCE_NAME=""
 apptainer_args=()
 . "$ROOT_DIR/bin/runtime-common.sh"
@@ -34,7 +33,6 @@ Usage:
 Options:
   --instance NAME      Name of the persistent instance.
   --mount-state DIR    Optional persistent state root mounted at $DEV_MOUNT_TARGET.
-  --minimal-state      Create only state directories; skip host-side downloads and setup.
   --image PATH         Base SIF image.
   --ssh-agent          Forward the host SSH_AUTH_SOCK (disabled by default).
   --graphics           Forward Wayland/X11 sockets and display variables (disabled by default).
@@ -62,7 +60,6 @@ while [[ $# -gt 0 ]]; do
     --graphics) NO_GRAPHICS=0; shift ;;
     --no-ssh-agent) NO_SSH_AGENT=1; shift ;;
     --no-graphics) NO_GRAPHICS=1; shift ;;
-    --minimal-state) MINIMAL_STATE=1; shift ;;
     *) apptainer_args+=("$1"); shift ;;
   esac
 done
@@ -78,7 +75,7 @@ if "$CONTAINER_CLI" instance list 2>/dev/null | awk 'NR > 1 {print $1}' | grep -
   exit 1
 fi
 
-NO_STATE_INIT="$MINIMAL_STATE"
+strip_host_container_env_overrides
 append_common_runtime_args
 
 apptainer_args+=(--scratch "$runtime_dir")

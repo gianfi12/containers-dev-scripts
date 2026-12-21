@@ -31,7 +31,6 @@ Layout:
       .oh-my-bash/
       .oh-my-zsh/
       .local/share/omf/
-      .local/bin/starship
       .tmux/
 USAGE
 }
@@ -71,7 +70,8 @@ CONTAINER_HOME="$STATE_DIR/home/$STATE_USER"
 
 install_repo() {
   local url="$1"
-  local destination="$2"
+  local commit="$2"
+  local destination="$3"
   local temporary="${destination}.install.$$"
 
   if [[ -d "$destination/.git" ]]; then
@@ -83,30 +83,24 @@ install_repo() {
   fi
 
   mkdir -p "$(dirname "$destination")"
-  if ! git clone --depth 1 --single-branch "$url" "$temporary"; then
+  if ! git init -q "$temporary" \
+      || ! git -C "$temporary" remote add origin "$url" \
+      || ! git -C "$temporary" fetch -q --depth 1 origin "$commit" \
+      || ! git -C "$temporary" checkout -q --detach FETCH_HEAD; then
     rm -rf -- "$temporary"
-    echo "Failed to install $url. Check network access and rerun this initializer." >&2
+    echo "Failed to install pinned checkout $commit from $url." >&2
     return 1
   fi
   mv "$temporary" "$destination"
 }
 
-install_repo https://github.com/ohmybash/oh-my-bash.git "$CONTAINER_HOME/.oh-my-bash"
-install_repo https://github.com/ohmyzsh/ohmyzsh.git "$CONTAINER_HOME/.oh-my-zsh"
-install_repo https://github.com/oh-my-fish/oh-my-fish.git "$CONTAINER_HOME/.local/share/omf"
-install_repo https://github.com/gpakosz/.tmux.git "$CONTAINER_HOME/.tmux"
-
-mkdir -p "$CONTAINER_HOME/.local/bin"
-if [[ ! -x "$CONTAINER_HOME/.local/bin/starship" ]]; then
-  if ! curl -fsSL https://starship.rs/install.sh | sh -s -- --yes --bin-dir "$CONTAINER_HOME/.local/bin"; then
-    echo "Failed to install Starship. Check network access and rerun this initializer." >&2
-    exit 1
-  fi
-fi
+install_repo https://github.com/ohmybash/oh-my-bash.git 94c2977eda06f230aafa9628fcd869123f01896b "$CONTAINER_HOME/.oh-my-bash"
+install_repo https://github.com/ohmyzsh/ohmyzsh.git ed33bfec5bad16c62298af5b2a45a18c41eff314 "$CONTAINER_HOME/.oh-my-zsh"
+install_repo https://github.com/oh-my-fish/oh-my-fish.git 043699af326b1d4fcfaf1b2e591d830d1d53506a "$CONTAINER_HOME/.local/share/omf"
+install_repo https://github.com/gpakosz/.tmux.git 58a3dcc0d718ec0fa1c0d5a2fddd640a1ad7a5b7 "$CONTAINER_HOME/.tmux"
 
 if [[ ! -e "$CONTAINER_HOME/.bashrc" ]]; then
   cat > "$CONTAINER_HOME/.bashrc" <<'BASHRC'
-export PATH="$HOME/.local/bin:$PATH"
 export OSH="$HOME/.oh-my-bash"
 OSH_THEME="font"
 plugins=(git)
@@ -127,7 +121,6 @@ fi
 
 if [[ ! -e "$CONTAINER_HOME/.zshrc" ]]; then
   cat > "$CONTAINER_HOME/.zshrc" <<'ZSHRC'
-export PATH="$HOME/.local/bin:$PATH"
 export ZSH="$HOME/.oh-my-zsh"
 ZSH_THEME="robbyrussell"
 plugins=(git)
@@ -180,9 +173,12 @@ NVIM_CONFIG_DIR="$CONTAINER_HOME/.config/nvim"
 NVIM_STARTER_TEMP="$CONTAINER_HOME/.config/nvim.starter.$$"
 if [[ ! -e "$NVIM_CONFIG_DIR" ]]; then
   rm -rf -- "$NVIM_STARTER_TEMP"
-  if ! git clone --depth 1 --single-branch https://github.com/LazyVim/starter.git "$NVIM_STARTER_TEMP"; then
+  if ! git init -q "$NVIM_STARTER_TEMP" \
+      || ! git -C "$NVIM_STARTER_TEMP" remote add origin https://github.com/LazyVim/starter.git \
+      || ! git -C "$NVIM_STARTER_TEMP" fetch -q --depth 1 origin 803bc181d7c0d6d5eeba9274d9be49b287294d99 \
+      || ! git -C "$NVIM_STARTER_TEMP" checkout -q --detach FETCH_HEAD; then
     rm -rf -- "$NVIM_STARTER_TEMP"
-    echo "Failed to install LazyVim starter. Check network access and rerun this initializer." >&2
+    echo "Failed to install the pinned LazyVim starter." >&2
     exit 1
   fi
   rm -rf -- "$NVIM_STARTER_TEMP/.git"

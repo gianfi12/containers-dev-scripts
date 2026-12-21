@@ -47,8 +47,6 @@ function spack_chain
     set -l temp_parent /tmp
     if set -q APPTAINER_DEV_RUNTIME_DIR
         set temp_parent "$APPTAINER_DEV_RUNTIME_DIR"
-    else if set -q TMPDIR
-        set temp_parent "$TMPDIR"
     end
     if not test -d "$temp_parent"; or not test -w "$temp_parent"
         set temp_parent /tmp
@@ -82,14 +80,26 @@ function spack_unchain
         echo 'No temporary Spack upstream is active.' >&2
         return 1
     end
-    set -gx SPACK_USER_CONFIG_PATH "$APPTAINER_DEV_SPACK_CHAIN_BASE_CONFIG"
-    switch "$APPTAINER_DEV_SPACK_CHAIN_CONFIG"
-        case '*/spack-chain.*'
-            rm -rf -- "$APPTAINER_DEV_SPACK_CHAIN_CONFIG"
-        case '*'
-            echo "Refusing to remove unexpected config path: $APPTAINER_DEV_SPACK_CHAIN_CONFIG" >&2
-            return 1
+    set -l temp_parent /tmp
+    if set -q APPTAINER_DEV_RUNTIME_DIR; and test -d "$APPTAINER_DEV_RUNTIME_DIR"; and test -w "$APPTAINER_DEV_RUNTIME_DIR"
+        set temp_parent "$APPTAINER_DEV_RUNTIME_DIR"
     end
+    set -l chain_config "$APPTAINER_DEV_SPACK_CHAIN_CONFIG"
+    if test (dirname -- "$chain_config") != "$temp_parent"; or not string match -q "$temp_parent/spack-chain.*" -- "$chain_config"
+        echo "Refusing to remove unexpected config path: $chain_config" >&2
+        return 1
+    end
+    set -l canonical_config (realpath -e -- "$chain_config" 2>/dev/null)
+    or begin
+        echo "Refusing to remove missing config path: $chain_config" >&2
+        return 1
+    end
+    if test "$canonical_config" != "$chain_config"
+        echo "Refusing to remove non-canonical config path: $chain_config" >&2
+        return 1
+    end
+    set -gx SPACK_USER_CONFIG_PATH "$APPTAINER_DEV_SPACK_CHAIN_BASE_CONFIG"
+    rm -rf -- "$chain_config"
     set -e APPTAINER_DEV_SPACK_CHAIN_CONFIG APPTAINER_DEV_SPACK_CHAIN_BASE_CONFIG APPTAINER_DEV_SPACK_CHAIN_INSTALL_TREE
     echo 'Container Spack configuration restored for this shell.'
 end

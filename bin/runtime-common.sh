@@ -9,6 +9,15 @@ add_bind_if_exists() {
   apptainer_args+=(--bind "$source_path:$target_path")
 }
 
+strip_host_container_env_overrides() {
+  local name
+  while IFS= read -r name; do
+    case "$name" in
+      APPTAINERENV_* | SINGULARITYENV_*) unset "$name" ;;
+    esac
+  done < <(compgen -e)
+}
+
 init_mount_state_layout() {
   local mount_dir="$1"
   local state_user="${2:-$(id -un)}"
@@ -89,49 +98,13 @@ append_graphics_args() {
 }
 
 append_host_env_isolation_args() {
-  local cli_name
-  cli_name="$(basename "${CONTAINER_CLI:-apptainer}")"
-  if [[ "$cli_name" == "singularity" ]]; then
-    # Older Singularity releases do not implement Apptainer's --no-env.
-    # --cleanenv is the compatible way to keep host session variables out.
-    apptainer_args+=(--cleanenv)
-  else
-    apptainer_args+=(--no-env HYPRLAND_INSTANCE_SIGNATURE)
-    apptainer_args+=(--no-env XDG_RUNTIME_DIR)
-    apptainer_args+=(--no-env XDG_CONFIG_HOME)
-    apptainer_args+=(--no-env XDG_SESSION_TYPE)
-    apptainer_args+=(--no-env DBUS_SESSION_BUS_ADDRESS)
-    apptainer_args+=(--no-env GNOME_KEYRING_CONTROL)
-    apptainer_args+=(--no-env GNOME_KEYRING_PID)
-    apptainer_args+=(--no-env SSH_AUTH_SOCK)
-    apptainer_args+=(--no-env WAYLAND_DISPLAY)
-    apptainer_args+=(--no-env DISPLAY)
-    apptainer_args+=(--no-env XAUTHORITY)
-  fi
+  # Avoid importing unrelated host variables, including credentials. Runtime
+  # values needed by the container are passed explicitly below.
+  apptainer_args+=(--cleanenv)
 }
 
 set_instance_env_isolation_args() {
-  local cli_name
-  cli_name="$(basename "${CONTAINER_CLI:-apptainer}")"
-  INSTANCE_ENV_ISOLATION_ARGS=()
-  if [[ "$cli_name" == "singularity" ]]; then
-    INSTANCE_ENV_ISOLATION_ARGS+=(--cleanenv)
-  else
-    INSTANCE_ENV_ISOLATION_ARGS+=(--no-env HYPRLAND_INSTANCE_SIGNATURE)
-    INSTANCE_ENV_ISOLATION_ARGS+=(--no-env XDG_RUNTIME_DIR)
-    INSTANCE_ENV_ISOLATION_ARGS+=(--no-env XDG_CONFIG_HOME)
-    INSTANCE_ENV_ISOLATION_ARGS+=(--no-env XDG_DATA_HOME)
-    INSTANCE_ENV_ISOLATION_ARGS+=(--no-env XDG_STATE_HOME)
-    INSTANCE_ENV_ISOLATION_ARGS+=(--no-env XDG_CACHE_HOME)
-    INSTANCE_ENV_ISOLATION_ARGS+=(--no-env XDG_SESSION_TYPE)
-    INSTANCE_ENV_ISOLATION_ARGS+=(--no-env DBUS_SESSION_BUS_ADDRESS)
-    INSTANCE_ENV_ISOLATION_ARGS+=(--no-env GNOME_KEYRING_CONTROL)
-    INSTANCE_ENV_ISOLATION_ARGS+=(--no-env GNOME_KEYRING_PID)
-    INSTANCE_ENV_ISOLATION_ARGS+=(--no-env SSH_AUTH_SOCK)
-    INSTANCE_ENV_ISOLATION_ARGS+=(--no-env WAYLAND_DISPLAY)
-    INSTANCE_ENV_ISOLATION_ARGS+=(--no-env DISPLAY)
-    INSTANCE_ENV_ISOLATION_ARGS+=(--no-env XAUTHORITY)
-  fi
+  INSTANCE_ENV_ISOLATION_ARGS=(--cleanenv)
 }
 
 append_state_args() {
@@ -139,8 +112,8 @@ append_state_args() {
   init_mount_state_layout "$STATE_DIR"
   local container_home
   container_home="$(container_home_path "$STATE_DIR")"
-  if [[ "${NO_STATE_INIT:-0}" -eq 0 && ( ! -f "$container_home/.config/nvim/init.lua" || ! -f "$container_home/.config/lazygit/config.yml" ) ]]; then
-    bash "$ROOT_DIR/bin/state-init.sh" "$STATE_DIR" --quiet
+  if [[ ! -f "$container_home/.config/nvim/init.lua" || ! -f "$container_home/.config/lazygit/config.yml" ]]; then
+    echo "Persistent shell configuration is missing; initialize it explicitly with: bash '$ROOT_DIR/bin/state-init.sh' '$STATE_DIR'" >&2
   fi
   apptainer_args+=(--bind "$STATE_DIR:$DEV_MOUNT_TARGET")
   apptainer_args+=(--env "APPTAINER_DEV_MOUNT=$DEV_MOUNT_TARGET")

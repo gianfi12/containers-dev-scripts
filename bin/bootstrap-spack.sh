@@ -121,18 +121,18 @@ if [[ -z "$STATE_DIR" ]]; then
   exit 1
 fi
 
+strip_host_container_env_overrides
+
 [[ -f "$IMAGE_PATH" ]] || {
   echo "Portable base image not found: $IMAGE_PATH" >&2
   exit 1
 }
 
 init_state_layout "$STATE_DIR"
-if [[ ! -f "$STATE_DIR/home/$(id -un)/.config/nvim/init.lua" ]]; then
-  bash "$ROOT_DIR/bin/state-init.sh" "$STATE_DIR" --quiet
-fi
 write_spack_config "$STATE_DIR"
 
 apptainer_args=(
+  --cleanenv
   --home "$STATE_DIR/home/$(id -un):$CONTAINER_HOME"
   --bind "$STATE_DIR:$STATE_BIND_TARGET"
   --bind "$STATE_DIR/.module:$MODULE_COLLECTIONS_TARGET"

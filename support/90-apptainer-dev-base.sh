@@ -55,7 +55,7 @@ spack_chain() {
     fi
 
     local base_config="${SPACK_USER_CONFIG_PATH:-$HOME/.spack}"
-    local temp_parent="${APPTAINER_DEV_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
+    local temp_parent="${APPTAINER_DEV_RUNTIME_DIR:-/tmp}"
     [ -d "$temp_parent" ] && [ -w "$temp_parent" ] || temp_parent=/tmp
     APPTAINER_DEV_SPACK_CHAIN_CONFIG="$(mktemp -d "$temp_parent/spack-chain.XXXXXX")" || return 1
     APPTAINER_DEV_SPACK_CHAIN_BASE_CONFIG="$base_config"
@@ -86,11 +86,19 @@ spack_unchain() {
         printf 'No temporary Spack upstream is active.\n' >&2
         return 1
     fi
-    export SPACK_USER_CONFIG_PATH="$APPTAINER_DEV_SPACK_CHAIN_BASE_CONFIG"
-    case "$APPTAINER_DEV_SPACK_CHAIN_CONFIG" in
-        */spack-chain.*) rm -rf -- "$APPTAINER_DEV_SPACK_CHAIN_CONFIG" ;;
-        *) printf 'Refusing to remove unexpected config path: %s\n' "$APPTAINER_DEV_SPACK_CHAIN_CONFIG" >&2; return 1 ;;
+    local temp_parent="${APPTAINER_DEV_RUNTIME_DIR:-/tmp}"
+    [ -d "$temp_parent" ] && [ -w "$temp_parent" ] || temp_parent=/tmp
+    local chain_config="$APPTAINER_DEV_SPACK_CHAIN_CONFIG"
+    local canonical_config
+    case "$chain_config" in
+        "$temp_parent"/spack-chain.*) ;;
+        *) printf 'Refusing to remove unexpected config path: %s\n' "$chain_config" >&2; return 1 ;;
     esac
+    [ "${chain_config%/*}" = "$temp_parent" ] || { printf 'Refusing to remove unexpected config path: %s\n' "$chain_config" >&2; return 1; }
+    canonical_config="$(realpath -e -- "$chain_config" 2>/dev/null)" || { printf 'Refusing to remove missing config path: %s\n' "$chain_config" >&2; return 1; }
+    [ "$canonical_config" = "$chain_config" ] || { printf 'Refusing to remove non-canonical config path: %s\n' "$chain_config" >&2; return 1; }
+    export SPACK_USER_CONFIG_PATH="$APPTAINER_DEV_SPACK_CHAIN_BASE_CONFIG"
+    rm -rf -- "$chain_config"
     unset APPTAINER_DEV_SPACK_CHAIN_CONFIG APPTAINER_DEV_SPACK_CHAIN_BASE_CONFIG APPTAINER_DEV_SPACK_CHAIN_INSTALL_TREE
     printf 'Container Spack configuration restored for this shell.\n'
 }

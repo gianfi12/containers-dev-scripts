@@ -25,6 +25,12 @@ Create and initialize a writable mount root:
 ./bin/bootstrap-spack.sh --mount-state "$PWD/mounts/fedora"
 ```
 
+Initialize the persistent shell configuration explicitly before first entry:
+
+```bash
+bash ./bin/state-init.sh "$PWD/mounts/fedora"
+```
+
 Enter the container:
 
 ```bash
@@ -39,9 +45,10 @@ Run one command inside the container:
 
 The wrapper prints the exact `apptainer` command before executing it.
 
-By default the wrapper forwards only the host `SSH_AUTH_SOCK` socket, which
-allows Bitwarden SSH Agent to keep working without forwarding the host
-`XDG_RUNTIME_DIR`. Disable that behavior with `--no-ssh-agent`.
+Host environment variables are isolated by default. SSH agent and graphics
+forwarding are off unless requested with `--ssh-agent` and `--graphics`.
+Only the selected socket and the wrapper's explicit runtime variables enter
+the container.
 
 The container starts a private D-Bus session and a local GNOME Keyring. The
 keyring data is stored under `.local/share/keyrings` in the state mount and is
@@ -59,12 +66,12 @@ With `--mount-state`, the wrapper always stores the container user's home at
 `DIR/home/$USER` and mounts it as `/home/$USER`. The host home is not mounted
 automatically. Mount a host directory only when needed with `--bind`.
 
-On first entry, the wrapper initializes the persistent home with Oh My Bash,
-Oh My Zsh, Oh My Fish, Oh My Tmux, Starship, and fzf integrations. Starship
-provides the same prompt across Bash, Zsh, and Fish. fzf key bindings are
-enabled by default in all three shells; inside tmux they use fzf's popup
-integration. The initializer downloads the frameworks and Starship once. Run it directly to prepare a state
-directory before entering it:
+Run `state-init.sh` explicitly to initialize the persistent home with Oh My
+Bash, Oh My Zsh, Oh My Fish, Oh My Tmux, LazyVim, and fzf integrations. It
+checks out pinned commits and does not execute downloaded installers on the
+host. Starship is installed in the image and provides the same prompt across
+Bash, Zsh, and Fish. fzf key bindings are enabled by default in all three
+shells; inside tmux they use fzf's popup integration.
 
 The image includes Kitty's terminfo entry for terminal detection. Shell key
 bindings and tmux settings do not assume a specific terminal.
@@ -76,12 +83,100 @@ bash ./bin/state-init.sh "$PWD/mounts/fedora"
 `fish --no-config` deliberately skips the user configuration and its fzf
 bindings. Start Fish normally to load the persistent container configuration.
 
+### Quick trial using Fish
+
+Run these commands on the machine where Apptainer is installed. If you connect
+to it over SSH and want to forward the SSH agent or X11 graphics, enable those
+features in your SSH connection. For example:
+
+```fish
+ssh -A -X user@host
+```
+
+You can enter without running either `state-init.sh` or
+`bootstrap-spack.sh`. `--mount-state` is also optional; use it when you want a
+persistent container home and writable Spack state. Without it, changes made
+inside the container are temporary.
+
+The shortest Fish entry, using the default image path, is:
+
+```fish
+cd ~/repo/containers-dev-scripts
+bash bin/enter.sh -- fish -l
+```
+
+Build an image only if the selected SIF does not exist or you need changes
+from the current definition:
+
+```fish
+bash bin/build.sh  # optional; creates images/dev.sif
+```
+
+To keep a persistent home and Spack state, choose a state directory. These two
+initialization commands are optional for entering and can be run later:
+
+```fish
+set STATE /tmp/dev-state-$USER
+
+bash bin/state-init.sh "$STATE"  # optional: installs shell/editor configuration
+bash bin/bootstrap-spack.sh --mount-state "$STATE"  # optional: installs default Spack packages
+```
+
+If you skip `state-init.sh` but pass `--mount-state`, `enter.sh` prints a
+reminder and still enters. Without `bootstrap-spack.sh`, Spack is available
+from the image, but the state does not yet have the default installed packages
+(`environment-modules` and `zlib`).
+
+Enter with the persistent state. The image argument, SSH forwarding, graphics
+forwarding, and explicit Fish command are optional; omit the flags or command
+you do not need. `--mount-state` is what enables the persistent home/state:
+
+```fish
+bash bin/enter.sh \
+  --image "$PWD/images/dev.sif" \
+  --mount-state "$STATE" \
+  --ssh-agent \
+  --graphics \
+  -- fish -l
+```
+
+To work on a project, bind its path from the host into the container (optional):
+
+```fish
+bash bin/enter.sh \
+  --image "$PWD/images/dev.sif" \
+  --mount-state "$STATE" \
+  --ssh-agent \
+  --graphics \
+  --bind "$HOME/repo/muDock:/workspace" \
+  --pwd /workspace \
+  -- fish -l
+```
+
+Try these commands inside the container:
+
+```fish
+spack find
+spack add hdf5
+spack install
+
+keyring-unlock
+ssh-add -l
+```
+
+`--ssh-agent` works when the agent is available on the Linux host through SSH
+agent forwarding. `--graphics` forwards the display variables and sockets
+available in the session; X11 forwarding also requires a working X server on
+the SSH client. The state under `/tmp` is temporary and may be removed by
+cleanup or at reboot. Use a directory under `$HOME` for state you want to keep.
+
 ## Raw Apptainer Command
 
 The wrapper is preferred, but the equivalent shape is:
 
 ```bash
 apptainer run \
+  --cleanenv \
   --home "$PWD/mounts/fedora/home/$USER:/home/$USER" \
   --bind "$PWD/mounts/fedora:/mnt/dev" \
   --bind "$PWD/mounts/fedora/.module:/home/$USER/.module" \
@@ -283,9 +378,9 @@ The persistent home installs the official LazyVim starter into
 configuration. In a local desktop session, LazyVim configures `unnamedplus`,
 so ordinary yanks and puts use the system clipboard. Its provider uses
 `wl-copy` in the Wayland session; tmux also has OSC 52 enabled.
-The container forwards the host `SSH_AUTH_SOCK` socket by default, so SSH and
-Git can use identities held by the host agent without copying private keys into
-the container. Use `--no-ssh-agent` to disable forwarding.
+Pass `--ssh-agent` to forward the host `SSH_AUTH_SOCK` socket, so SSH and Git
+can use identities held by the host agent without copying private keys into the
+container. Forwarding is off by default.
 
 For portable editor/session config, keep your dotfiles repo separate from the Spack store. A practical layout is:
 
@@ -318,8 +413,8 @@ keyring-unlock
 ./bin/instance-stop.sh --instance hpc-dev
 ```
 
-Use `--no-ssh-agent` on `instance-start.sh` when the instance must not
-see the host agent. Multiple SSH sessions or host tmux panes can enter the
+Use `--ssh-agent` on `instance-start.sh` to forward the host agent. Multiple
+SSH sessions or host tmux panes can enter the
 same instance and share its already-unlocked keyring. The instance is local
 to the current host and user; it is not shared between HPC nodes.
 
