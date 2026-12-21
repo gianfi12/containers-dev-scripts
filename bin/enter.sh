@@ -3,8 +3,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IMAGE_PATH="${IMAGE_PATH:-$ROOT_DIR/images/base.sif}"
-. "$ROOT_DIR/bin/base-runtime-common.sh"
+IMAGE_PATH="${IMAGE_PATH:-$ROOT_DIR/images/dev.sif}"
+. "$ROOT_DIR/bin/runtime-common.sh"
 
 CONTAINER_CLI="${CONTAINER_CLI:-}"
 if [[ -z "$CONTAINER_CLI" ]]; then
@@ -22,7 +22,9 @@ DEV_MOUNT_TARGET="${DEV_MOUNT_TARGET:-/mnt/dev}"
 PROFILE_BIND_SOURCE="${PROFILE_BIND_SOURCE:-$ROOT_DIR/support/90-apptainer-dev-base.sh}"
 PROFILE_BIND_TARGET="/etc/profile.d/90-apptainer-dev-base.sh"
 STATE_DIR=""
-NO_SSH_AGENT=0
+NO_SSH_AGENT=1
+NO_GRAPHICS=1
+MINIMAL_STATE=0
 INSTANCE_NAME=""
 
 usage() {
@@ -32,8 +34,12 @@ Usage:
 
 Options:
   --image PATH          Use a different base SIF image.
-  --mount-state DIR    Persistent home and Spack state root (required for a new session).
-  --no-ssh-agent       Do not forward the host SSH_AUTH_SOCK.
+  --mount-state DIR    Optional persistent home and Spack state root.
+  --minimal-state      Create only state directories; skip host-side downloads and setup.
+  --ssh-agent          Forward the host SSH_AUTH_SOCK (disabled by default).
+  --graphics           Forward Wayland/X11 sockets and display variables (disabled by default).
+  --no-ssh-agent       Keep SSH agent forwarding disabled.
+  --no-graphics        Keep graphics forwarding disabled.
   --instance NAME      Execute in an existing Apptainer instance.
   --bind, -B SRC[:DST] Bind mount host directories inside the container.
   --help               Show this help.
@@ -48,6 +54,7 @@ Examples:
 Notes:
   Unknown flags and --bind/-B options are forwarded directly to the container runtime.
   With --mount-state, the container home persists under DIR/home/USER.
+  Without --mount-state, no host home or Spack state is mounted; shell changes are temporary.
   Host directories are mounted only when explicitly requested with --bind/-B.
   Use \`--\` before a container command.
 EOF
@@ -78,8 +85,24 @@ while [[ $# -gt 0 ]]; do
     STATE_DIR="$2"
     shift 2
     ;;
+  --ssh-agent)
+    NO_SSH_AGENT=0
+    shift
+    ;;
+  --graphics)
+    NO_GRAPHICS=0
+    shift
+    ;;
   --no-ssh-agent)
     NO_SSH_AGENT=1
+    shift
+    ;;
+  --no-graphics)
+    NO_GRAPHICS=1
+    shift
+    ;;
+  --minimal-state)
+    MINIMAL_STATE=1
     shift
     ;;
   --instance)
@@ -100,13 +123,13 @@ done
 
 [[ -f "$IMAGE_PATH" ]] || {
   echo "Portable base image not found: $IMAGE_PATH" >&2
-  echo "Run bin/base-build.sh first." >&2
+  echo "Run bin/build.sh first." >&2
   exit 1
 }
 
 if [[ -n "$INSTANCE_NAME" ]]; then
   if [[ ${#apptainer_args[@]} -gt 0 ]]; then
-    echo "Runtime flags such as --bind must be passed to base-instance-start.sh; mounts cannot be added to an existing instance." >&2
+    echo "Runtime flags such as --bind must be passed to instance-start.sh; mounts cannot be added to an existing instance." >&2
     exit 2
   fi
   if ! "$CONTAINER_CLI" instance list 2>/dev/null | awk 'NR > 1 {print $1}' | grep -Fxq "$INSTANCE_NAME"; then
@@ -137,7 +160,7 @@ if [[ -n "$INSTANCE_NAME" ]]; then
     instance_args+=(--env SSH_AUTH_SOCK=/tmp/apptainer-dev-ssh-agent.sock)
   fi
   instance_graphics_session_type=""
-  if [[ -n "${WAYLAND_DISPLAY:-}" && -n "${XDG_RUNTIME_DIR:-}" ]]; then
+  if [[ "$NO_GRAPHICS" -eq 0 && -n "${WAYLAND_DISPLAY:-}" && -n "${XDG_RUNTIME_DIR:-}" ]]; then
     instance_wayland_socket="$WAYLAND_DISPLAY"
     if [[ "$WAYLAND_DISPLAY" != /* ]]; then
       instance_wayland_socket="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
@@ -147,11 +170,11 @@ if [[ -n "$INSTANCE_NAME" ]]; then
       instance_graphics_session_type="wayland"
     fi
   fi
-  if [[ -n "${DISPLAY:-}" ]]; then
+  if [[ "$NO_GRAPHICS" -eq 0 && -n "${DISPLAY:-}" ]]; then
     instance_args+=(--env "DISPLAY=$DISPLAY")
     [[ -n "$instance_graphics_session_type" ]] || instance_graphics_session_type="x11"
   fi
-  if [[ -n "${XAUTHORITY:-}" && -r "$XAUTHORITY" ]]; then
+  if [[ "$NO_GRAPHICS" -eq 0 && -n "${XAUTHORITY:-}" && -r "$XAUTHORITY" ]]; then
     instance_args+=(--env "XAUTHORITY=$XAUTHORITY")
   fi
   if [[ -n "$instance_graphics_session_type" ]]; then
@@ -167,13 +190,12 @@ if [[ -n "$INSTANCE_NAME" ]]; then
   exec "$CONTAINER_CLI" exec "${instance_args[@]}" "instance://$INSTANCE_NAME" /usr/local/bin/dev-shell
 fi
 
-[[ -n "$STATE_DIR" ]] || { echo "Missing required --mount-state DIR" >&2; usage >&2; exit 2; }
-
 # Apptainer creates this private scratch directory for the container runtime.
 CONTAINER_XDG_RUNTIME_DIR="/tmp/apptainer-dev-runtime"
 apptainer_args+=(--scratch "$CONTAINER_XDG_RUNTIME_DIR")
 apptainer_args+=(--env "APPTAINER_DEV_RUNTIME_DIR=$CONTAINER_XDG_RUNTIME_DIR")
 
+NO_STATE_INIT="$MINIMAL_STATE"
 append_common_runtime_args
 
 if [[ ${#container_cmd[@]} -gt 0 ]]; then

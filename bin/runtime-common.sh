@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Shared host-side runtime helpers for base-enter.sh and instance wrappers.
+# Shared host-side runtime helpers for enter.sh and instance wrappers.
 
 add_bind_if_exists() {
   local source_path="$1"
@@ -63,7 +63,7 @@ append_graphics_args() {
       local container_runtime_dir="${CONTAINER_XDG_RUNTIME_DIR:-/tmp}"
       local wayland_name
       wayland_name="$(basename "$wayland_socket")"
-      apptainer_args+=(--bind "$wayland_socket:$container_runtime_dir/$wayland_name")
+      apptainer_args+=(--bind "$wayland_socket:$container_runtime_dir/$wayland_name:ro")
       apptainer_args+=(--env "WAYLAND_DISPLAY=$wayland_name")
       apptainer_args+=(--env "XDG_RUNTIME_DIR=$container_runtime_dir")
       graphics_session_type="wayland"
@@ -74,13 +74,13 @@ append_graphics_args() {
 
   if [[ -n "${DISPLAY:-}" ]]; then
     apptainer_args+=(--env "DISPLAY=$DISPLAY")
-    add_bind_if_exists /tmp/.X11-unix
+    add_bind_if_exists /tmp/.X11-unix /tmp/.X11-unix:ro
     [[ -n "$graphics_session_type" ]] || graphics_session_type="x11"
   fi
 
   if [[ -n "${XAUTHORITY:-}" && -r "$XAUTHORITY" ]]; then
     apptainer_args+=(--env "XAUTHORITY=$XAUTHORITY")
-    add_bind_if_exists "$XAUTHORITY"
+    add_bind_if_exists "$XAUTHORITY" "$XAUTHORITY:ro"
   fi
 
   if [[ -n "$graphics_session_type" ]]; then
@@ -139,8 +139,8 @@ append_state_args() {
   init_mount_state_layout "$STATE_DIR"
   local container_home
   container_home="$(container_home_path "$STATE_DIR")"
-  if [[ ! -f "$container_home/.config/nvim/init.lua" || ! -f "$container_home/.config/lazygit/config.yml" ]]; then
-    bash "$ROOT_DIR/bin/base-state-init.sh" "$STATE_DIR" --quiet
+  if [[ "${NO_STATE_INIT:-0}" -eq 0 && ( ! -f "$container_home/.config/nvim/init.lua" || ! -f "$container_home/.config/lazygit/config.yml" ) ]]; then
+    bash "$ROOT_DIR/bin/state-init.sh" "$STATE_DIR" --quiet
   fi
   apptainer_args+=(--bind "$STATE_DIR:$DEV_MOUNT_TARGET")
   apptainer_args+=(--env "APPTAINER_DEV_MOUNT=$DEV_MOUNT_TARGET")
@@ -159,12 +159,12 @@ append_common_runtime_args() {
   # Keep these small runtime helpers in sync with the repository even when
   # the SIF predates the latest shell/session fix. Package changes still
   # require an image rebuild, but wrapper changes do not.
-  apptainer_args+=(--bind "$ROOT_DIR/support/dev-shell:/usr/local/bin/dev-shell")
-  apptainer_args+=(--bind "$ROOT_DIR/support/dev-private-session:/usr/local/bin/dev-private-session")
-  apptainer_args+=(--bind "$ROOT_DIR/support/dev-instance-start:/usr/local/bin/dev-instance-start")
-  apptainer_args+=(--bind "$ROOT_DIR/support/dev-keyring-unlock:/usr/local/bin/keyring-unlock")
-  apptainer_args+=(--bind "$ROOT_DIR/support/90-apptainer-dev-base.fish:/etc/fish/conf.d/90-apptainer-dev-base.fish")
-  apptainer_args+=(--bind "$PROFILE_BIND_SOURCE:$PROFILE_BIND_TARGET")
+  apptainer_args+=(--bind "$ROOT_DIR/support/dev-shell:/usr/local/bin/dev-shell:ro")
+  apptainer_args+=(--bind "$ROOT_DIR/support/dev-private-session:/usr/local/bin/dev-private-session:ro")
+  apptainer_args+=(--bind "$ROOT_DIR/support/dev-instance-start:/usr/local/bin/dev-instance-start:ro")
+  apptainer_args+=(--bind "$ROOT_DIR/support/dev-keyring-unlock:/usr/local/bin/keyring-unlock:ro")
+  apptainer_args+=(--bind "$ROOT_DIR/support/90-apptainer-dev-base.fish:/etc/fish/conf.d/90-apptainer-dev-base.fish:ro")
+  apptainer_args+=(--bind "$PROFILE_BIND_SOURCE:$PROFILE_BIND_TARGET:ro")
   append_host_env_isolation_args
   apptainer_args+=(--env "SHELL=${SHELL:-/bin/bash}")
   apptainer_args+=(--env "TERM=${TERM:-xterm-256color}")
@@ -172,7 +172,15 @@ append_common_runtime_args() {
     apptainer_args+=(--env "COLORTERM=$COLORTERM")
   fi
   append_ssh_agent_args
-  append_graphics_args
-  append_state_args
+  if [[ "${NO_GRAPHICS:-0}" -eq 0 ]]; then
+    append_graphics_args
+  fi
+  if [[ -n "${STATE_DIR:-}" ]]; then
+    append_state_args
+  else
+    # Keep the host home out of state-free sessions and allow shell history and
+    # other small writes only in Apptainer's disposable writable overlay.
+    apptainer_args+=(--no-home --writable-tmpfs)
+  fi
 
 }

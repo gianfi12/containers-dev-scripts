@@ -3,8 +3,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IMAGE_PATH="${IMAGE_PATH:-$ROOT_DIR/images/base.sif}"
-DEF_PATH="${DEF_PATH:-$ROOT_DIR/defs/base.def}"
+IMAGE_PATH="${IMAGE_PATH:-$ROOT_DIR/images/dev.sif}"
+DEF_PATH="${DEF_PATH:-$ROOT_DIR/defs/default.def}"
 
 CONTAINER_CLI="${CONTAINER_CLI:-}"
 if [[ -z "$CONTAINER_CLI" ]]; then

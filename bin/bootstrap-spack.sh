@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IMAGE_PATH="${IMAGE_PATH:-$ROOT_DIR/images/base.sif}"
-. "$ROOT_DIR/bin/base-runtime-common.sh"
+IMAGE_PATH="${IMAGE_PATH:-$ROOT_DIR/images/dev.sif}"
+. "$ROOT_DIR/bin/runtime-common.sh"
 
 CONTAINER_CLI="${CONTAINER_CLI:-}"
 if [[ -z "$CONTAINER_CLI" ]]; then
@@ -128,7 +128,7 @@ fi
 
 init_state_layout "$STATE_DIR"
 if [[ ! -f "$STATE_DIR/home/$(id -un)/.config/nvim/init.lua" ]]; then
-  bash "$ROOT_DIR/bin/base-state-init.sh" "$STATE_DIR" --quiet
+  bash "$ROOT_DIR/bin/state-init.sh" "$STATE_DIR" --quiet
 fi
 write_spack_config "$STATE_DIR"
 

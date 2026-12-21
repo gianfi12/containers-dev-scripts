@@ -16,25 +16,25 @@ Build the base image:
 
 ```bash
 cd /home/gaccordi/envs
-./bin/base-build.sh
+./bin/build.sh
 ```
 
 Create and initialize a writable mount root:
 
 ```bash
-./bin/base-bootstrap-spack.sh --mount-state "$PWD/mounts/fedora"
+./bin/bootstrap-spack.sh --mount-state "$PWD/mounts/fedora"
 ```
 
 Enter the container:
 
 ```bash
-./bin/base-enter.sh --mount-state "$PWD/mounts/fedora"
+./bin/enter.sh --mount-state "$PWD/mounts/fedora"
 ```
 
 Run one command inside the container:
 
 ```bash
-./bin/base-enter.sh --mount-state "$PWD/mounts/fedora" -- bash -lc 'spack find'
+./bin/enter.sh --mount-state "$PWD/mounts/fedora" -- bash -lc 'spack find'
 ```
 
 The wrapper prints the exact `apptainer` command before executing it.
@@ -70,7 +70,7 @@ The image includes Kitty's terminfo entry for terminal detection. Shell key
 bindings and tmux settings do not assume a specific terminal.
 
 ```bash
-bash ./bin/base-state-init.sh "$PWD/mounts/fedora"
+bash ./bin/state-init.sh "$PWD/mounts/fedora"
 ```
 
 `fish --no-config` deliberately skips the user configuration and its fzf
@@ -87,13 +87,13 @@ apptainer run \
   --bind "$PWD/mounts/fedora/.module:/home/$USER/.module" \
   --env APPTAINER_DEV_MOUNT=/mnt/dev \
   --env APPTAINER_DEV_STATE_DIR=/mnt/dev/spack \
-  ./images/base.sif
+  ./images/dev.sif
 ```
 
-`base-enter.sh` uses the persistent state home at `/home/$USER`. Host directories are mounted only when explicitly requested. If you want a project mounted at `/workspace`, pass it explicitly:
+`enter.sh` uses the persistent state home at `/home/$USER`. Host directories are mounted only when explicitly requested. If you want a project mounted at `/workspace`, pass it explicitly:
 
 ```bash
-./bin/base-enter.sh --mount-state "$PWD/mounts/fedora" \
+./bin/enter.sh --mount-state "$PWD/mounts/fedora" \
   --bind "$PWD/my-project:/workspace" \
   --pwd /workspace
 ```
@@ -159,8 +159,8 @@ For a local test, use the installed store in `mount/spack/store` as the upstream
 test_state="$(mktemp -d /tmp/hpc-chain-state.XXXXXX)"
 mkdir -p "$test_state/home/$USER/.config/nvim"
 touch "$test_state/home/$USER/.config/nvim/init.lua"
-DEV_MOUNT_TARGET=/mnt/dev-test ./bin/base-enter.sh \
-  --image "$PWD/images/base.sif" \
+DEV_MOUNT_TARGET=/mnt/dev-test ./bin/enter.sh \
+  --image "$PWD/images/dev.sif" \
   --mount-state "$test_state" \
   --bind "$PWD/mount/spack/store:/mnt/dev/spack/store" \
   --bind "$PWD/mount/spack/modules:/mnt/dev/spack/modules" \
@@ -210,7 +210,7 @@ Best practice is one venv per project and per major Python stack. If the Spack P
 
 ## Mount Folder Best Practices
 
-The wrappers create this structure automatically when you pass `--mount-state DIR` to either `base-enter.sh` or `base-bootstrap-spack.sh`:
+The wrappers create this structure automatically when you pass `--mount-state DIR` to either `enter.sh` or `bootstrap-spack.sh`:
 
 ```text
 DIR/
@@ -304,26 +304,26 @@ If you later bake only these configs into the image, place them under a neutral 
 ## Persistent Apptainer instances
 
 Instances use the same image, home, state, project binds, graphical sockets,
-private D-Bus, GNOME Keyring, and SSH agent behavior as `base-enter.sh`:
+private D-Bus, GNOME Keyring, and SSH agent behavior as `enter.sh`:
 
 ```bash
-./bin/base-instance-start.sh \
+./bin/instance-start.sh \
   --instance hpc-dev \
   --mount-state "$PWD/mounts/fedora"
 
-./bin/base-enter.sh --instance hpc-dev
+./bin/enter.sh --instance hpc-dev
 # Inside the instance:
 keyring-unlock
-./bin/base-enter.sh --instance hpc-dev -- bash -lc 'spack find'
-./bin/base-instance-stop.sh --instance hpc-dev
+./bin/enter.sh --instance hpc-dev -- bash -lc 'spack find'
+./bin/instance-stop.sh --instance hpc-dev
 ```
 
-Use `--no-ssh-agent` on `base-instance-start.sh` when the instance must not
+Use `--no-ssh-agent` on `instance-start.sh` when the instance must not
 see the host agent. Multiple SSH sessions or host tmux panes can enter the
 same instance and share its already-unlocked keyring. The instance is local
 to the current host and user; it is not shared between HPC nodes.
 
-The image must be rebuilt after changes to `defs/base.def`: the persistent
+The image must be rebuilt after changes to `defs/default.def`: the persistent
 instance start script requires `dbus-daemon` and `gnome-keyring` inside the
 image. Existing state mounts are retained across the rebuild.
 
@@ -332,22 +332,22 @@ image. Existing state mounts are retained across the rebuild.
 Generate a new image from the definition:
 
 ```bash
-./bin/base-build.sh
+./bin/build.sh
 ```
 
 Use a different output path:
 
 ```bash
-./bin/base-build.sh --image "$PWD/images/base-next.sif"
-./bin/base-enter.sh --image "$PWD/images/base-next.sif" --mount-state "$PWD/mounts/fedora"
+./bin/build.sh --image "$PWD/images/dev-next.sif"
+./bin/enter.sh --image "$PWD/images/dev-next.sif" --mount-state "$PWD/mounts/fedora"
 ```
 
 Build and use the Arch Linux rolling image:
 
 ```bash
-./bin/base-build.sh --def defs/base-arch.def --image "$PWD/images/base-arch.sif"
-apptainer test "$PWD/images/base-arch.sif"
-./bin/base-enter.sh --image "$PWD/images/base-arch.sif" --mount-state "$PWD/mounts/arch"
+./bin/build.sh --def defs/arch.def --image "$PWD/images/arch.sif"
+apptainer test "$PWD/images/arch.sif"
+./bin/enter.sh --image "$PWD/images/arch.sif" --mount-state "$PWD/mounts/arch"
 ```
 
 Use a separate `mounts/arch` state root instead of sharing the Fedora Spack

@@ -1,37 +1,23 @@
 Bootstrap: docker
-From: registry.fedoraproject.org/fedora-minimal:40
+From: archlinux:latest
 
 %labels
     Author gaccordi
-    Purpose Portable development image with OS tooling, /opt/spack, and mounted state
+    Purpose Portable Arch Linux development image with /opt/spack and mounted state
 
 %help
-    Portable Apptainer base image.
+    Portable Arch Linux Apptainer development image.
 
     Build:
-      apptainer build --fakeroot images/base.sif defs/base.def
+      ./bin/build.sh --def defs/arch.def --image images/arch.sif
 
     Run:
-      apptainer run --home "$PWD/mounts/fedora/home/$USER:/home/$USER" \
-        --bind "$PWD/mounts/fedora:/mnt/dev" \
-        --env APPTAINER_DEV_MOUNT=/mnt/dev \
-        --env APPTAINER_DEV_STATE_DIR=/mnt/dev/spack \
-        images/base.sif
+      ./bin/enter.sh --image images/arch.sif --mount-state "$PWD/mounts/arch"
 
-
-    Notes:
-      - This image bakes in OS/editor/build dependencies and /opt/spack.
-      - Spack installs, environments, cache, and Tcl modulefiles live in the
-        mounted writable state directory.
-      - Run dev-bootstrap-spack-state once inside the container, or use the
-        host wrapper bin/base-bootstrap-spack.sh.
-      - Tcl modulefiles are generated automatically into the mounted state.
-      - The image already includes /etc/profile.d/90-apptainer-dev-base.sh, so
-        host runtime wrappers do not need to bind in a profile script.
-      - You do not need fakeroot for runtime spack install. fakeroot is only
-        needed to build the image itself.
-      - The image also includes Codex (`codex`), Copilot CLI (`copilot`),
-        Continue CLI (`cn`), and Claude Code (`claude`).
+    The image uses the current Arch Linux rolling release at build time. It keeps
+    the same shell, editor, CLI, Spack, D-Bus, keyring, and persistent-state
+    behavior as defs/default.def. The Arch package database does not provide timg,
+    so that utility is built from its upstream source during image creation.
 
 %files
     support/90-apptainer-dev-base.sh /etc/profile.d/90-apptainer-dev-base.sh
@@ -49,76 +35,20 @@ From: registry.fedoraproject.org/fedora-minimal:40
 %post
     set -euo pipefail
 
-    if command -v dnf >/dev/null 2>&1; then
-        PM=dnf
-    else
-        PM=microdnf
-    fi
-
-    "$PM" install -y --setopt=install_weak_deps=0 \
-        git \
-        automake \
-        ncurses ncurses-term \
-        wget \
-        python3 \
-        python3-pygments \
-        python3-pip \
-        python3-rpm \
-        zsh \
-        fish \
-        fastfetch \
-        eza \
-        tmux \
-        vim-enhanced \
-        nodejs \
-        nodejs-npm \
-        kitty \
-        kitty-kitten \
-        kitty-terminfo \
-        poppler-utils \
-        chafa \
-        timg \
-        ImageMagick \
-        dbus-daemon \
-        gnome-keyring \
-        libsecret \
-        bubblewrap \
-        curl \
-        ripgrep \
-        fd-find \
-        fzf \
-        golang \
-        jq \
-        tree-sitter-cli \
-        luarocks \
-        wl-clipboard \
-        xclip \
-        xsel \
-        btop \
-        nvtop \
-        cmake \
-        cargo \
-        gdb \
-        gcc \
-        gcc-c++ \
-        clang libomp libomp-devel \
-        gcc-gfortran \
-        make \
-        rust \
-        shfmt \
-        patch \
-        valgrind \
-        diffutils \
-        findutils \
-        file \
-        tar \
-        gzip \
-        bzip2 \
-        xz \
-        lbzip2 \
-        unzip \
-        environment-modules
-    "$PM" clean all || true
+    pacman -Syu --noconfirm --needed \
+        base-devel \
+        git automake ncurses wget ca-certificates \
+        python python-pygments python-pip \
+        zsh fish fastfetch eza tmux vim \
+        nodejs npm kitty kitty-terminfo \
+        poppler chafa imagemagick \
+        dbus gnome-keyring libsecret bubblewrap curl \
+        ripgrep fd fzf go jq tree-sitter-cli luarocks \
+        wl-clipboard xclip xsel btop nvtop \
+        cmake gdb clang openmp gcc-fortran rust shfmt patch valgrind \
+        diffutils findutils file tar gzip bzip2 xz lbzip2 unzip \
+        environment-modules \
+        graphicsmagick libjpeg-turbo libexif ffmpeg libdeflate librsvg cairo libsixel poppler-glib pkgconf
 
     mkdir -p /opt /workspace
 
@@ -143,7 +73,6 @@ From: registry.fedoraproject.org/fedora-minimal:40
     NVIM_VERSION="0.12.5"
     curl -fsSL -o /tmp/nvim.tar.gz \
         "https://github.com/neovim/neovim/releases/download/v${NVIM_VERSION}/nvim-linux-${NVIM_ARCH}.tar.gz"
-    rm -rf /opt/nvim-linux-*
     tar -C /opt -xzf /tmp/nvim.tar.gz
     ln -sf "/opt/nvim-linux-${NVIM_ARCH}/bin/nvim" /usr/local/bin/nvim
     ln -sf "/opt/nvim-linux-${NVIM_ARCH}/bin/nvim" /usr/local/bin/neovim
@@ -166,6 +95,7 @@ From: registry.fedoraproject.org/fedora-minimal:40
     chmod 0755 /usr/local/bin/agy
 
     npm install -g \
+        --allow-scripts=@anthropic-ai/claude-code,@github/keytar,node-pty \
         @openai/codex \
         @github/copilot \
         @continuedev/cli \
@@ -173,13 +103,19 @@ From: registry.fedoraproject.org/fedora-minimal:40
         @anthropic-ai/claude-code
     npm cache clean --force || true
 
-    python3 -m pip install --no-cache-dir --prefix /usr/local \
-        pynvim \
-        black \
-        ruff
+    python3 -m pip install --break-system-packages --no-cache-dir --prefix /usr/local \
+        pynvim black ruff
+
+    git clone --depth 1 https://github.com/hzeller/timg.git /tmp/timg
+    cmake -S /tmp/timg -B /tmp/timg/build \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DWITH_OPENSLIDE_SUPPORT=Off \
+        -DWITH_VIDEO_DEVICE=Off
+    cmake --build /tmp/timg/build --parallel
+    cmake --install /tmp/timg/build
+    rm -rf /tmp/timg
 
     SPACK_IMAGE_REF="develop"
-    rm -rf /opt/spack
     git clone --depth 1 --branch "${SPACK_IMAGE_REF}" https://github.com/spack/spack.git /opt/spack
     chmod -R a+rX /opt/spack
 
@@ -207,6 +143,10 @@ From: registry.fedoraproject.org/fedora-minimal:40
     command -v npm >/dev/null
     command -v lazygit >/dev/null
     command -v codex >/dev/null
+    command -v copilot >/dev/null
+    command -v cn >/dev/null
+    command -v gemini >/dev/null
+    command -v claude >/dev/null
     command -v yazi >/dev/null
     command -v ya >/dev/null
     command -v kitten >/dev/null
@@ -215,7 +155,6 @@ From: registry.fedoraproject.org/fedora-minimal:40
     command -v pdftoppm >/dev/null
     command -v dbus-daemon >/dev/null
     command -v gnome-keyring-daemon >/dev/null
-    command -v claude >/dev/null
     command -v agy >/dev/null
     command -v btop >/dev/null
     command -v nvtop >/dev/null

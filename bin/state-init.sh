@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-. "$ROOT_DIR/bin/base-runtime-common.sh"
+. "$ROOT_DIR/bin/runtime-common.sh"
 STATE_USER="$(id -un)"
 QUIET=0
 
