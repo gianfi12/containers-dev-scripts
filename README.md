@@ -236,7 +236,7 @@ SPACK_USER_CACHE_PATH=/mnt/dev/spack/cache
 APPTAINER_DEV_VENVS=/mnt/dev/venvs
 ```
 
-`dev-bootstrap-spack-state` configures Tcl module generation automatically. After `spack install`, refresh modules manually if needed:
+`dev-bootstrap-spack-state` configures Tcl module generation automatically and keeps implicit dependency modules visible in `module avail`. After `spack install`, refresh modules manually if needed:
 
 ```bash
 spack module tcl refresh -y
@@ -247,6 +247,20 @@ module save default
 ### Temporarily chain HPC modules or Spack
 
 The shell profiles provide `module_chain DIR`, `spack_chain INSTALL_TREE`, and `spack_unchain`. `module_chain` adds a modulefile directory to the current Environment Modules search path. `spack_chain` keeps the image's `/opt/spack` active and registers one installed Spack store as an upstream, so `spack find` sees its packages and concretization can reuse them. It copies the current Spack config to a temporary directory before adding the upstream; it does not modify the persistent config under `/mnt/dev`. Only one upstream can be active through these helper functions: call `spack_unchain` before selecting another. `spack_unchain` restores the original config for that shell.
+
+`bin/enter.sh` can apply both chains automatically at shell startup. Bind each host path at the same container path, then pass the paths to the chain flags. Repeat `--module-chain` for each modulefile directory; pass one `--spack-chain` install tree:
+
+```bash
+bin/enter.sh --image images/base-keyring.sif --mount-state "$PWD/mount" \
+  --bind "$HOME/spack-lab/spack/opt/spack:$HOME/spack-lab/spack/opt/spack" \
+  --bind "$HOME/.local/share/spack/modules:$HOME/.local/share/spack/modules" \
+  --bind "$HOME/spack-lab/bootstrap/root:$HOME/spack-lab/bootstrap/root" \
+  --module-chain "$HOME/.local/share/spack/modules/linux-cachyosrolling-x86_64" \
+  --module-chain "$HOME/.local/share/spack/modules/linux-cachyosrolling-zen3" \
+  --spack-chain "$HOME/spack-lab/spack/opt/spack" -- zsh -l
+```
+
+The modulefile directories and Spack install tree must be visible at those same paths inside the container. Modulefiles may also refer to other host prefixes; bind those separately, as in the `bootstrap/root` example above. The chain options require `--mount-state` so the shell has Spack and Environment Modules initialized.
 
 For a local test, use the installed store in `mount/spack/store` as the upstream. Give the container a small separate state directory and move it away from `/mnt/dev`, so the existing store can be mounted at the path recorded in its database:
 

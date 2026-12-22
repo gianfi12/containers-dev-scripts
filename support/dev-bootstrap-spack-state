@@ -71,7 +71,7 @@ modules:
     - tcl
     arch_folder: false
     tcl:
-      hide_implicits: true
+      hide_implicits: false
 CFG
 
 if [[ -x /usr/bin/gcc && -x /usr/bin/g++ && -x /usr/bin/gfortran ]]; then
@@ -109,7 +109,7 @@ if [[ ! -f "$SPACK_ENV_DIR/spack.yaml" ]]; then
     printf '      - tcl\n'
     printf '      arch_folder: false\n'
     printf '      tcl:\n'
-    printf '        hide_implicits: true\n'
+    printf '        hide_implicits: false\n'
   } >"$SPACK_ENV_DIR/spack.yaml"
 fi
 

@@ -83,6 +83,7 @@ modules:
     roots:
       tcl: /mnt/dev/spack/modules
     tcl:
+      hide_implicits: false
       hash_length: 0
       projections:
         all: "{name}/{version}"

@@ -13,7 +13,7 @@ if [ -n "$APPTAINER_DEV_MOUNT" ]; then
     export APPTAINER_DEV_STATE_DIR="$APPTAINER_DEV_MOUNT/spack"
     export APPTAINER_DEV_VENVS="$APPTAINER_DEV_MOUNT/venvs"
     export SPACK_MODULE_ROOT="$APPTAINER_DEV_STATE_DIR/modules"
-    export SPACK_USER_CONFIG_PATH="$APPTAINER_DEV_STATE_DIR/config"
+    export SPACK_USER_CONFIG_PATH="${APPTAINER_DEV_SPACK_CHAIN_CONFIG:-$APPTAINER_DEV_STATE_DIR/config}"
     export SPACK_USER_CACHE_PATH="$APPTAINER_DEV_STATE_DIR/cache"
     export XDG_DATA_HOME="$APPTAINER_DEV_MOUNT/.local/share"
     export XDG_STATE_HOME="$APPTAINER_DEV_MOUNT/.local/state"
@@ -57,8 +57,8 @@ spack_chain() {
     local base_config="${SPACK_USER_CONFIG_PATH:-$HOME/.spack}"
     local temp_parent="${APPTAINER_DEV_RUNTIME_DIR:-/tmp}"
     [ -d "$temp_parent" ] && [ -w "$temp_parent" ] || temp_parent=/tmp
-    APPTAINER_DEV_SPACK_CHAIN_CONFIG="$(mktemp -d "$temp_parent/spack-chain.XXXXXX")" || return 1
-    APPTAINER_DEV_SPACK_CHAIN_BASE_CONFIG="$base_config"
+    export APPTAINER_DEV_SPACK_CHAIN_CONFIG="$(mktemp -d "$temp_parent/spack-chain.XXXXXX")" || return 1
+    export APPTAINER_DEV_SPACK_CHAIN_BASE_CONFIG="$base_config"
     mkdir -p "$APPTAINER_DEV_SPACK_CHAIN_CONFIG"
     if [ -d "$base_config" ]; then
         cp -a "$base_config/." "$APPTAINER_DEV_SPACK_CHAIN_CONFIG/" || return 1
@@ -77,7 +77,7 @@ YAML
         spack_unchain
         return 1
     fi
-    APPTAINER_DEV_SPACK_CHAIN_INSTALL_TREE="$install_tree"
+    export APPTAINER_DEV_SPACK_CHAIN_INSTALL_TREE="$install_tree"
     printf 'Spack upstream enabled for this shell: %s\n' "$install_tree"
 }
 
@@ -131,4 +131,16 @@ fi
 
 if [ -n "$APPTAINER_DEV_MOUNT" ] && [ -d "$SPACK_MODULE_ROOT" ]; then
     module use "${SPACK_MODULE_ROOT}" >/dev/null 2>&1 || true
+fi
+
+if [ -n "${APPTAINER_DEV_MODULE_CHAIN_PATHS:-}" ] && [ -z "${APPTAINER_DEV_MODULE_CHAIN_APPLIED:-}" ]; then
+    IFS=: read -r -a module_chain_paths <<< "$APPTAINER_DEV_MODULE_CHAIN_PATHS"
+    for module_chain_path in "${module_chain_paths[@]}"; do
+        module_chain "$module_chain_path" || return 1
+    done
+    export APPTAINER_DEV_MODULE_CHAIN_APPLIED=1
+fi
+
+if [ -n "${APPTAINER_DEV_SPACK_CHAIN_TREE:-}" ] && [ -z "${APPTAINER_DEV_SPACK_CHAIN_CONFIG:-}" ]; then
+    spack_chain "$APPTAINER_DEV_SPACK_CHAIN_TREE" || return 1
 fi

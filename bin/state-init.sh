@@ -210,7 +210,7 @@ modules:
       tcl: /mnt/dev/spack/modules
     arch_folder: false
     tcl:
-      hide_implicits: true
+      hide_implicits: false
 YAML
 fi
 

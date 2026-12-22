@@ -25,6 +25,8 @@ STATE_DIR=""
 NO_SSH_AGENT=1
 NO_GRAPHICS=1
 INSTANCE_NAME=""
+module_chain_paths=()
+spack_chain_tree=""
 
 usage() {
   cat <<EOF
@@ -34,6 +36,8 @@ Usage:
 Options:
   --image PATH          Use a different base SIF image.
   --mount-state DIR    Optional persistent home and Spack state root.
+  --module-chain DIR  Add a host modulefile directory at the same container path (repeatable).
+  --spack-chain DIR   Add a host Spack install tree as an upstream at the same container path.
   --ssh-agent          Forward the host SSH_AUTH_SOCK (disabled by default).
   --graphics           Forward Wayland/X11 sockets and display variables (disabled by default).
   --no-ssh-agent       Keep SSH agent forwarding disabled.
@@ -46,6 +50,8 @@ Examples:
   $(basename "$0") --mount-state "\$PWD/mounts/fedora"
   $(basename "$0") --mount-state "\$PWD/mounts/fedora" --bind "\$PWD/project:/workspace" --pwd /workspace
   $(basename "$0") --mount-state "\$PWD/mounts/fedora" -B /hs/work0:/hs/work0
+  $(basename "$0") --mount-state "\$PWD/mount" --bind /host/spack:/host/spack \\
+    --module-chain /host/spack-modules/linux-zen3 --spack-chain /host/spack/opt/spack
   $(basename "$0") --mount-state "\$PWD/mounts/fedora" -- bash -lc 'spack find'
   $(basename "$0") --instance hpc-dev
 
@@ -83,6 +89,20 @@ while [[ $# -gt 0 ]]; do
     STATE_DIR="$2"
     shift 2
     ;;
+  --module-chain)
+    [[ $# -ge 2 ]] || { echo "--module-chain requires a directory." >&2; exit 2; }
+    module_chain_paths+=("$2")
+    shift 2
+    ;;
+  --spack-chain)
+    [[ $# -ge 2 ]] || { echo "--spack-chain requires an install tree." >&2; exit 2; }
+    if [[ -n "$spack_chain_tree" ]]; then
+      echo "Only one --spack-chain may be specified." >&2
+      exit 2
+    fi
+    spack_chain_tree="$2"
+    shift 2
+    ;;
   --ssh-agent)
     NO_SSH_AGENT=0
     shift
@@ -115,6 +135,27 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ ${#module_chain_paths[@]} -gt 0 || -n "$spack_chain_tree" ]]; then
+  [[ -n "$STATE_DIR" ]] || { echo "--module-chain and --spack-chain require --mount-state." >&2; exit 2; }
+  for module_dir in "${module_chain_paths[@]}"; do
+    [[ -d "$module_dir" ]] || { echo "Modulefile directory not found: $module_dir" >&2; exit 2; }
+    [[ "$module_dir" != *:* ]] || { echo "Modulefile paths cannot contain a colon: $module_dir" >&2; exit 2; }
+  done
+  if [[ -n "$spack_chain_tree" ]]; then
+    [[ -d "$spack_chain_tree/.spack-db" ]] || { echo "Spack install tree or database not found: $spack_chain_tree/.spack-db" >&2; exit 2; }
+    [[ "$spack_chain_tree" != *:* ]] || { echo "Spack paths cannot contain a colon: $spack_chain_tree" >&2; exit 2; }
+  fi
+fi
+
+chain_env_args=()
+if [[ ${#module_chain_paths[@]} -gt 0 ]]; then
+  module_chain_value="$(IFS=:; printf '%s' "${module_chain_paths[*]}")"
+  chain_env_args+=(--env "APPTAINER_DEV_MODULE_CHAIN_PATHS=$module_chain_value")
+fi
+if [[ -n "$spack_chain_tree" ]]; then
+  chain_env_args+=(--env "APPTAINER_DEV_SPACK_CHAIN_TREE=$spack_chain_tree")
+fi
+
 [[ -f "$IMAGE_PATH" ]] || {
   echo "Portable base image not found: $IMAGE_PATH" >&2
   echo "Run bin/build.sh first." >&2
@@ -136,6 +177,7 @@ if [[ -n "$INSTANCE_NAME" ]]; then
   set_instance_env_isolation_args
   instance_args=(
     "${INSTANCE_ENV_ISOLATION_ARGS[@]}"
+    "${chain_env_args[@]}"
     --env "APPTAINER_DEV_MOUNT=$DEV_MOUNT_TARGET"
     --env "APPTAINER_DEV_STATE_DIR=$DEV_MOUNT_TARGET/spack"
     --env "XDG_CONFIG_HOME=/home/$(id -un)/.config"
@@ -191,6 +233,7 @@ apptainer_args+=(--env "APPTAINER_DEV_RUNTIME_DIR=$CONTAINER_XDG_RUNTIME_DIR")
 
 strip_host_container_env_overrides
 append_common_runtime_args
+apptainer_args+=("${chain_env_args[@]}")
 
 if [[ ${#container_cmd[@]} -gt 0 ]]; then
   print_command "$CONTAINER_CLI" exec "${apptainer_args[@]}" "$IMAGE_PATH" \

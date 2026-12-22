@@ -51,9 +51,9 @@ function spack_chain
     if not test -d "$temp_parent"; or not test -w "$temp_parent"
         set temp_parent /tmp
     end
-    set -g APPTAINER_DEV_SPACK_CHAIN_CONFIG (mktemp -d "$temp_parent/spack-chain.XXXXXX")
+    set -gx APPTAINER_DEV_SPACK_CHAIN_CONFIG (mktemp -d "$temp_parent/spack-chain.XXXXXX")
     or return 1
-    set -g APPTAINER_DEV_SPACK_CHAIN_BASE_CONFIG "$base_config"
+    set -gx APPTAINER_DEV_SPACK_CHAIN_BASE_CONFIG "$base_config"
     mkdir -p "$APPTAINER_DEV_SPACK_CHAIN_CONFIG"
     if test -d "$base_config"
         cp -a "$base_config/." "$APPTAINER_DEV_SPACK_CHAIN_CONFIG/"
@@ -71,7 +71,7 @@ function spack_chain
         spack_unchain
         return 1
     end
-    set -g APPTAINER_DEV_SPACK_CHAIN_INSTALL_TREE "$install_tree"
+    set -gx APPTAINER_DEV_SPACK_CHAIN_INSTALL_TREE "$install_tree"
     echo "Spack upstream enabled for this shell: $install_tree"
 end
 
@@ -108,7 +108,11 @@ if test -n "$APPTAINER_DEV_MOUNT"
     set -gx APPTAINER_DEV_STATE_DIR "$APPTAINER_DEV_MOUNT/spack"
     set -gx SPACK_ROOT /opt/spack
     set -gx SPACK_MODULE_ROOT "$APPTAINER_DEV_STATE_DIR/modules"
-    set -gx SPACK_USER_CONFIG_PATH "$APPTAINER_DEV_STATE_DIR/config"
+    if set -q APPTAINER_DEV_SPACK_CHAIN_CONFIG
+        set -gx SPACK_USER_CONFIG_PATH "$APPTAINER_DEV_SPACK_CHAIN_CONFIG"
+    else
+        set -gx SPACK_USER_CONFIG_PATH "$APPTAINER_DEV_STATE_DIR/config"
+    end
     set -gx SPACK_USER_CACHE_PATH "$APPTAINER_DEV_STATE_DIR/cache"
 
     set -gx APPTAINER_DEV_VENVS "$APPTAINER_DEV_MOUNT/venvs"
@@ -127,4 +131,15 @@ if test -n "$APPTAINER_DEV_MOUNT"
     end
     source "$modules_init"
     source "$SPACK_ROOT/share/spack/setup-env.fish"
+end
+
+if set -q APPTAINER_DEV_MODULE_CHAIN_PATHS; and not set -q APPTAINER_DEV_MODULE_CHAIN_APPLIED
+    for module_chain_path in (string split ':' -- "$APPTAINER_DEV_MODULE_CHAIN_PATHS")
+        module_chain "$module_chain_path"; or return 1
+    end
+    set -gx APPTAINER_DEV_MODULE_CHAIN_APPLIED 1
+end
+
+if set -q APPTAINER_DEV_SPACK_CHAIN_TREE; and not set -q APPTAINER_DEV_SPACK_CHAIN_CONFIG
+    spack_chain "$APPTAINER_DEV_SPACK_CHAIN_TREE"; or return 1
 end
