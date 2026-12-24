@@ -10,6 +10,8 @@ STATE_DIR=""
 NO_SSH_AGENT=1
 NO_GRAPHICS=1
 INSTANCE_NAME=""
+module_chain_paths=()
+spack_chain_tree=""
 apptainer_args=()
 . "$ROOT_DIR/bin/runtime-common.sh"
 
@@ -34,6 +36,8 @@ Options:
   --instance NAME      Name of the persistent instance.
   --mount-state DIR    Optional persistent state root mounted at $DEV_MOUNT_TARGET.
   --image PATH         Base SIF image.
+  --module-chain DIR   Add a host modulefile directory (repeatable).
+  --spack-chain DIR    Add a host Spack install tree as an upstream.
   --ssh-agent          Forward the host SSH_AUTH_SOCK (disabled by default).
   --graphics           Forward Wayland/X11 sockets and display variables (disabled by default).
   --no-ssh-agent       Keep SSH agent forwarding disabled.
@@ -56,6 +60,17 @@ while [[ $# -gt 0 ]]; do
     --instance) INSTANCE_NAME="$2"; shift 2 ;;
     --mount-state) STATE_DIR="$2"; shift 2 ;;
     --image) IMAGE_PATH="$2"; shift 2 ;;
+    --module-chain)
+      [[ $# -ge 2 ]] || { echo "--module-chain requires a directory." >&2; exit 2; }
+      module_chain_paths+=("$2")
+      shift 2
+      ;;
+    --spack-chain)
+      [[ $# -ge 2 ]] || { echo "--spack-chain requires an install tree." >&2; exit 2; }
+      [[ -z "$spack_chain_tree" ]] || { echo "Only one --spack-chain may be specified." >&2; exit 2; }
+      spack_chain_tree="$2"
+      shift 2
+      ;;
     --ssh-agent) NO_SSH_AGENT=0; shift ;;
     --graphics) NO_GRAPHICS=0; shift ;;
     --no-ssh-agent) NO_SSH_AGENT=1; shift ;;
@@ -65,7 +80,20 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "$INSTANCE_NAME" ]] || { echo "Missing --instance NAME" >&2; usage >&2; exit 2; }
+[[ "$INSTANCE_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || { echo "Invalid instance name: $INSTANCE_NAME" >&2; exit 2; }
 [[ -f "$IMAGE_PATH" ]] || { echo "Portable base image not found: $IMAGE_PATH" >&2; exit 1; }
+
+if [[ ${#module_chain_paths[@]} -gt 0 || -n "$spack_chain_tree" ]]; then
+  [[ -n "$STATE_DIR" ]] || { echo "--module-chain and --spack-chain require --mount-state." >&2; exit 2; }
+  for module_dir in "${module_chain_paths[@]}"; do
+    [[ -d "$module_dir" ]] || { echo "Modulefile directory not found: $module_dir" >&2; exit 2; }
+    [[ "$module_dir" != *:* && "$module_dir" != *$'\n'* ]] || { echo "Modulefile paths cannot contain colons or newlines: $module_dir" >&2; exit 2; }
+  done
+  if [[ -n "$spack_chain_tree" ]]; then
+    [[ -d "$spack_chain_tree/.spack-db" ]] || { echo "Spack install tree or database not found: $spack_chain_tree/.spack-db" >&2; exit 2; }
+    [[ "$spack_chain_tree" != *:* && "$spack_chain_tree" != *$'\n'* ]] || { echo "Spack paths cannot contain colons or newlines: $spack_chain_tree" >&2; exit 2; }
+  fi
+fi
 
 runtime_dir="/run/user/$(id -u)"
 CONTAINER_XDG_RUNTIME_DIR="$runtime_dir"
@@ -84,4 +112,13 @@ apptainer_args+=(--env "DBUS_SESSION_BUS_ADDRESS=unix:path=$runtime_dir/bus")
 apptainer_args+=(--env "APPTAINER_DEV_RUNTIME_DIR=$runtime_dir")
 cmd=("$CONTAINER_CLI" instance start "${apptainer_args[@]}" "$IMAGE_PATH" "$INSTANCE_NAME")
 print_command "${cmd[@]}"
-exec "${cmd[@]}"
+"${cmd[@]}"
+
+if [[ -n "$STATE_DIR" ]]; then
+  chain_config_dir="$STATE_DIR/.instances/$INSTANCE_NAME"
+  mkdir -p "$chain_config_dir"
+  chmod 700 "$STATE_DIR/.instances" "$chain_config_dir"
+  printf '%s\n' "${module_chain_paths[@]}" >"$chain_config_dir/module-chain.paths"
+  printf '%s\n' "$spack_chain_tree" >"$chain_config_dir/spack-chain.path"
+  chmod 600 "$chain_config_dir/module-chain.paths" "$chain_config_dir/spack-chain.path"
+fi

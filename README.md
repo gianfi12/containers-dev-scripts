@@ -418,19 +418,26 @@ private D-Bus, GNOME Keyring, and SSH agent behavior as `enter.sh`:
 ```bash
 ./bin/instance-start.sh \
   --instance hpc-dev \
-  --mount-state "$PWD/mounts/fedora"
+  --mount-state "$PWD/mounts/fedora" \
+  --bind /host/modulefiles:/host/modulefiles \
+  --bind /host/spack:/host/spack \
+  --module-chain /host/modulefiles \
+  --spack-chain /host/spack/opt/spack
 
-./bin/enter.sh --instance hpc-dev
+./bin/enter.sh --instance hpc-dev --mount-state "$PWD/mounts/fedora"
 # Inside the instance:
 keyring-unlock
-./bin/enter.sh --instance hpc-dev -- bash -lc 'spack find'
+./bin/enter.sh --instance hpc-dev --mount-state "$PWD/mounts/fedora" -- bash -lc 'spack find'
 ./bin/instance-stop.sh --instance hpc-dev
 ```
 
 Use `--ssh-agent` on `instance-start.sh` to forward the host agent. Multiple
 SSH sessions or host tmux panes can enter the
 same instance and share its already-unlocked keyring. The instance is local
-to the current host and user; it is not shared between HPC nodes.
+to the current host and user; it is not shared between HPC nodes. Module and
+Spack chain paths are recorded under the persistent state directory, so later
+`enter.sh --instance` calls can reuse them when given the same `--mount-state`.
+The corresponding host paths must be bound when the instance starts.
 
 The image must be rebuilt after changes to `defs/default.def`: the persistent
 instance start script requires `dbus-daemon` and `gnome-keyring` inside the

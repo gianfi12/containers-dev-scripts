@@ -135,6 +135,11 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ -n "$INSTANCE_NAME" && ! "$INSTANCE_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
+  echo "Invalid instance name: $INSTANCE_NAME" >&2
+  exit 2
+fi
+
 if [[ ${#module_chain_paths[@]} -gt 0 || -n "$spack_chain_tree" ]]; then
   [[ -n "$STATE_DIR" ]] || { echo "--module-chain and --spack-chain require --mount-state." >&2; exit 2; }
   for module_dir in "${module_chain_paths[@]}"; do
@@ -144,6 +149,24 @@ if [[ ${#module_chain_paths[@]} -gt 0 || -n "$spack_chain_tree" ]]; then
   if [[ -n "$spack_chain_tree" ]]; then
     [[ -d "$spack_chain_tree/.spack-db" ]] || { echo "Spack install tree or database not found: $spack_chain_tree/.spack-db" >&2; exit 2; }
     [[ "$spack_chain_tree" != *:* ]] || { echo "Spack paths cannot contain a colon: $spack_chain_tree" >&2; exit 2; }
+  fi
+fi
+
+if [[ -n "$INSTANCE_NAME" && ${#module_chain_paths[@]} -eq 0 && -z "$spack_chain_tree" && -n "$STATE_DIR" ]]; then
+  chain_config_dir="$STATE_DIR/.instances/$INSTANCE_NAME"
+  if [[ -f "$chain_config_dir/module-chain.paths" ]]; then
+    while IFS= read -r module_dir; do
+      [[ -n "$module_dir" ]] && module_chain_paths+=("$module_dir")
+    done <"$chain_config_dir/module-chain.paths"
+  fi
+  if [[ -f "$chain_config_dir/spack-chain.path" ]]; then
+    IFS= read -r spack_chain_tree <"$chain_config_dir/spack-chain.path" || true
+  fi
+  for module_dir in "${module_chain_paths[@]}"; do
+    [[ -d "$module_dir" ]] || { echo "Modulefile directory not found: $module_dir" >&2; exit 2; }
+  done
+  if [[ -n "$spack_chain_tree" ]]; then
+    [[ -d "$spack_chain_tree/.spack-db" ]] || { echo "Spack install tree or database not found: $spack_chain_tree/.spack-db" >&2; exit 2; }
   fi
 fi
 
